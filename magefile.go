@@ -1,6 +1,18 @@
 //go:build mage
 // +build mage
 
+/*
+   # Upgrade instructions
+
+   When syncing to new builds, if go insists on running go mod tidy
+   this will break the build. Instead figure out which module it wants
+   to update
+
+   cd build/velociraptor
+   /home/mic/projects/velociraptor-legacy-build/build/go/go/bin/go list -m all
+
+*/
+
 package main
 
 import (
@@ -27,6 +39,10 @@ type mutation struct {
 	Match, MatchRE, Replace, Glob string
 
 	DeleteGlob string
+
+	// If this is specified we replace the file in From with the one
+	// in the specified commit.
+	Commit string
 }
 
 type DependencyGithub struct {
@@ -34,11 +50,16 @@ type DependencyGithub struct {
 	Branch string
 	Commit string
 	Depth  string
+	Tags   []string
 }
 
 var (
 	deps = []DependencyGithub{
-		{Repo: "https://github.com/Velocidex/WinPmem"},
+		{
+			Repo:   "https://github.com/Velocidex/WinPmem",
+			Depth:  "100",
+			Commit: "f59d776a3defc6aa869fdcb0bbe3aafe39ee1a55",
+		},
 		{Repo: "https://github.com/Velocidex/evtx"},
 		{Repo: "https://github.com/Velocidex/go-ese"},
 		{Repo: "https://github.com/Velocidex/go-ewf"},
@@ -52,20 +73,29 @@ var (
 		{Repo: "https://github.com/Velocidex/go-vmdk"},
 		{Repo: "https://github.com/Velocidex/go-yara"},
 		{Repo: "https://github.com/Velocidex/oleparse"},
-		{Repo: "https://github.com/Velocidex/ordereddict"},
+		{
+			Repo:   "https://github.com/Velocidex/ordereddict",
+			Depth:  "20",
+			Commit: "6857b08b4dabd7f8e2704c06a6f32adab71f0c9c",
+		},
 		{
 			Repo:   "https://github.com/Velocidex/vfilter",
 			Branch: "legacy",
 		},
 		{Repo: "https://github.com/Velocidex/go-ntfs"},
-		{Repo: "https://github.com/Velocidex/vtypes"},
+		{
+			Repo:   "https://github.com/Velocidex/vtypes",
+			Depth:  "20",
+			Commit: "b85936486574e23908097a7e4f78ffe993bc9cd4",
+		},
 		{Repo: "https://github.com/Velocidex/disklru"},
 		{Repo: "https://github.com/Velocidex/ttlcache"},
 		{Repo: "https://github.com/sebdah/goldie"},
 		{
 			Repo:   "https://github.com/Velocidex/velociraptor",
 			Branch: "v0.77-release",
-			//Branch: "master",
+			// Branch: "master",
+			Tags: []string{"v0.77.3"},
 		},
 	}
 
@@ -100,16 +130,27 @@ var (
 		{From: "../patches/ttlcache/go.mod", To: "ttlcache/go.mod"},
 		{From: "../patches/ttlcache/go.sum", To: "ttlcache/go.sum"},
 
+		// Remove interactive config generation.
 		{DeleteGlob: "velociraptor/tools/survey/*.go"},
-		{DeleteGlob: "velociraptor/services/docs/*.go"},
 
+		// Documentation service, LSP and memcache are not needed.
+		{DeleteGlob: "velociraptor/services/docs/*.go"},
+		{DeleteGlob: "velociraptor/services/lsp/*.go"},
+		{DeleteGlob: "velociraptor/file_store/memcache/*.go"},
+		{From: "../patches/velociraptor/file_store/memcache/compat.go",
+			To: "velociraptor/file_store/memcache/compat.go"},
 		{From: "../patches/velociraptor/docs_manager.go",
 			To: "velociraptor/services/docs/docs_manager.go"},
-
 		{DeleteGlob: "velociraptor/services/lsp/*.go"},
 		{From: "../patches/velociraptor/services/lsp/api.go",
 			To: "velociraptor/services/lsp/api.go"},
 
+		// Completely remove the hunt dispatcher
+		{DeleteGlob: "velociraptor/services/hunt_dispatcher/*.go"},
+		{From: "../patches/velociraptor/services/hunt_dispatcher/compat.go",
+			To: "velociraptor/services/hunt_dispatcher/compat.go"},
+
+		// Remove the ssh, s3 accessors.
 		{DeleteGlob: "velociraptor/accessors/ssh/*.go"},
 		{From: "../patches/velociraptor/accessors/ssh.go",
 			To: "velociraptor/accessors/ssh/ssh.go"},
@@ -117,15 +158,32 @@ var (
 		{From: "../patches/velociraptor/accessors/s3.go",
 			To: "velociraptor/accessors/s3/s3.go"},
 
+		// The wmi plugins are required so we pin to the last working
+		// version.
 		{From: "../patches/velociraptor/vql/windows/wmi/parse/parse.go",
 			To: "velociraptor/vql/windows/wmi/parse/parse.go"},
+		{From: "velociraptor",
+			To:     "vql/windows/wmi/wmi.go",
+			Commit: "v0.77.3"},
 
+		{From: "velociraptor", To: "services/writeback/", Commit: "v0.77.3"},
+
+		// Remove the artifact verifier
 		{From: "../patches/velociraptor/services/repository/errors.go",
 			To: "velociraptor/services/repository/errors.go"},
 		{From: "../patches/velociraptor/services/repository/reformat.go",
 			To: "velociraptor/services/repository/reformat.go"},
 		{From: "../patches/velociraptor/services/launcher/verifier.go",
 			To: "velociraptor/services/launcher/verifier.go"},
+
+		// Compatibility layer for yaml migration.
+		{From: "../patches/velociraptor/utils/yaml/compat.go",
+			To: "velociraptor/utils/yaml/compat.go"},
+		{From: "velociraptor", To: "utils/yaml.go", Commit: "v0.77.3"},
+		{From: "velociraptor", To: "utils/yaml/nodes.go", Commit: "v0.77.3"},
+
+		// Pin the grpc_client to the last working version. It is not really used.
+		{From: "velociraptor", To: "grpc_client", Commit: "v0.77.3"},
 
 		// Remove plugins which are hard to maintain going forward
 		{DeleteGlob: "velociraptor/vql/tools/{gcs_upload.go,sftp_upload.go,s3_upload_minio.go}"},
@@ -134,9 +192,26 @@ var (
 		{DeleteGlob: "velociraptor/vql/server/elastic.go"},
 		{DeleteGlob: "velociraptor/vql/tools/index/*.go"},
 		{DeleteGlob: "velociraptor/vql/parsers/journald/*.go"},
+		// Remove the unified logs parser.
+		{DeleteGlob: "velociraptor/vql/parsers/unified_logs/*.go"},
+		{From: "../patches/velociraptor/vql/parsers/unified_logs/doc.go",
+			To: "velociraptor/vql/parsers/unified_logs/doc.go"},
+		{DeleteGlob: "velociraptor/vql/server/orgs/*.go"},
+		{DeleteGlob: "velociraptor/vql_plugins/server.go"},
+
+		// Completely remove the API, frontend server and GUI
+		{DeleteGlob: "velociraptor/api/*.go"},
+		{From: "../patches/velociraptor/api/api.go",
+			To: "velociraptor/api/api.go"},
+
+		// Stub for org redirection
+		{From: "../patches/velociraptor/vql/orgs/redirect.go",
+			To: "velociraptor/vql/orgs/redirect.go"},
 
 		{From: "../patches/velociraptor/vql/parsers/journald/doc.go",
 			To: "velociraptor/vql/parsers/journald/doc.go"},
+		{From: "velociraptor", To: "vql/parsers/yaml.go", Commit: "v0.77.3"},
+		{From: "velociraptor", To: "services/journal/", Commit: "v0.77.3"},
 
 		{From: "../patches/velociraptor/vql/tools/index/index.go",
 			To: "velociraptor/vql/tools/index/index.go"},
@@ -144,7 +219,12 @@ var (
 		{From: "../patches/velociraptor/ebpf.go",
 			To: "velociraptor/vql/linux/ebpf/ebpf.go"},
 
-		{DeleteGlob: "velociraptor/bin/{golden,users,grant,lsp}.go"},
+		// Remove command line tools that are not needed.
+		{DeleteGlob: "velociraptor/bin/{mcp,golden,users,grant,lsp}.go"},
+		{From: "velociraptor",
+			To:     "bin/panic.go",
+			Commit: "v0.77.3"},
+
 		{DeleteGlob: "velociraptor/vql/common/yarax.go"},
 		{Glob: "velociraptor/vql/psutils/*.go",
 			Match:   "github.com/shirou/gopsutil/v4",
@@ -152,6 +232,10 @@ var (
 		{Glob: "velociraptor/bin/installer_windows.go",
 			Match:   "windows.SetDefaultDllDirectories(windows.LOAD_LIBRARY_SEARCH_SYSTEM32)",
 			Replace: "_ = windows.SetDefaultDllDirectories"},
+
+		{Glob: "velociraptor/api/csrf.go",
+			Match:   "filippo.io/csrf/gorilla",
+			Replace: "github.com/gorilla/csrf"},
 
 		// Downconvert newer protobuf generated files to older
 		// constructs.
@@ -176,6 +260,11 @@ var (
 		// Pin go-ese dependencies.
 		{From: "../patches/go-ese/go.mod", To: "go-ese/go.mod"},
 		{From: "../patches/go-ese/go.sum", To: "go-ese/go.sum"},
+
+		// Make the version as the legacy version
+		{Glob: "velociraptor/constants/constants.go",
+			MatchRE: `(PROGRAM_NAME += +"[^"]+)"`,
+			Replace: `$1-legacy"`},
 	}
 )
 
@@ -295,15 +384,22 @@ func maybeClone(dep DependencyGithub) error {
 		return err
 	}
 
-	if dep.Commit == "" {
-		return nil
-	}
-
 	closer, err := Cwd(filepath.Base(dep.Repo))
 	if err != nil {
 		return err
 	}
 	defer closer()
+
+	for _, t := range dep.Tags {
+		err = sh.RunV("git", "fetch", "origin", "tag", t, "--no-tags")
+		if err != nil {
+			return err
+		}
+	}
+
+	if dep.Commit == "" {
+		return nil
+	}
 
 	return sh.RunV("git", "checkout", dep.Commit)
 }
@@ -356,6 +452,20 @@ func Build() error {
 	}
 
 	for _, m := range mutations {
+		if m.Commit != "" {
+			closer, err := Cwd(m.From)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("Checking out %v/%v from %v\n", m.From, m.To, m.Commit)
+			err = sh.RunV("git", "checkout", "tags/"+m.Commit, "--", m.To)
+			if err != nil {
+				return err
+			}
+			closer()
+			continue
+		}
+
 		if m.From != "" {
 			fmt.Printf("Copying %v to %v\n", m.From, m.To)
 			basedir := filepath.Dir(m.To)
@@ -365,6 +475,7 @@ func Build() error {
 			if err != nil {
 				return err
 			}
+			continue
 		}
 
 		if m.DeleteGlob != "" {
@@ -435,15 +546,6 @@ func Build() error {
 	if err != nil {
 		return err
 	}
-
-	// go mod tidy will break the build since it will force upgrading
-	// some dependencies.
-	/*
-		err = sh.RunWithV(env, go_path, "mod", "tidy")
-		if err != nil {
-			return err
-		}
-	*/
 
 	err = sh.RunWithV(env, go_path, "run", "-v", "./make.go", "windows")
 	if err != nil {
