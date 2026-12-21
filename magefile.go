@@ -192,10 +192,16 @@ var (
 		{DeleteGlob: "velociraptor/vql/server/elastic.go"},
 		{DeleteGlob: "velociraptor/vql/tools/index/*.go"},
 		{DeleteGlob: "velociraptor/vql/parsers/journald/*.go"},
+
 		// Remove the unified logs parser.
 		{DeleteGlob: "velociraptor/vql/parsers/unified_logs/*.go"},
 		{From: "../patches/velociraptor/vql/parsers/unified_logs/doc.go",
 			To: "velociraptor/vql/parsers/unified_logs/doc.go"},
+
+		// Remove leveldb parser
+		{From: "../patches/velociraptor/vql/parsers/leveldb.go",
+			To: "velociraptor/vql/parsers/leveldb.go"},
+
 		{DeleteGlob: "velociraptor/vql/server/orgs/*.go"},
 		{DeleteGlob: "velociraptor/vql_plugins/server.go"},
 
@@ -253,6 +259,8 @@ var (
 
 		{From: "../patches/survey.go", To: "velociraptor/tools/survey/survey.go"},
 		{From: "../patches/compat.go", To: "velociraptor/utils/compat.go"},
+		{From: "../patches/velociraptor/utils/tempfile/mktemp_windows.go",
+			To: "velociraptor/utils/tempfile/mktemp_windows.go"},
 		{From: "../patches/json/validator.go", To: "velociraptor/tools/json/validator.go"},
 		{Glob: "*/go.mod", Match: "go 1.2", Replace: "// "},
 		{Glob: "WinPmem/go-winpmem/go.mod", Match: "go 1.2", Replace: "// go 1.2"},
